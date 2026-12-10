@@ -1,0 +1,401 @@
+<!doctype html><html><head><meta charset=utf8><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#fff;color:#000}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
+<title>Tic Tac Toe</title>
+<meta name="claude:search" content="A tic tac toe (noughts and crosses) game you play in the browser. Tap a square to place your mark, play against a computer on easy or unbeatable hard, or take turns with a friend on one screen. Tracks wins and draws across rounds.">
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:wght@600;700;800&family=DM+Sans:wght@400;500;600&display=swap">
+<style>
+  /* Layout: one centered column. Score tiles above, board as the focus, controls below. */
+  :root {
+    --bg: #eef1f7;
+    --surface: #ffffff;
+    --ink: #14213d;
+    --muted: #5a6685;
+    --line: #c3cce2;
+    --x: #2457e6;
+    --o: #d9480f;
+    --x-soft: #e1eaff;
+    --o-soft: #ffe8da;
+    --font-display: "Bricolage Grotesque", "Trebuchet MS", system-ui, sans-serif;
+    --font-body: "DM Sans", system-ui, -apple-system, "Segoe UI", sans-serif;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root:not([data-theme="light"]) {
+      --bg: #0d1322;
+      --surface: #151d33;
+      --ink: #e9edf9;
+      --muted: #98a3c2;
+      --line: #2a3556;
+      --x: #7ca3ff;
+      --o: #ff9d62;
+      --x-soft: #1d2b57;
+      --o-soft: #3d2a22;
+      color-scheme: dark;
+    }
+  }
+  :root[data-theme="dark"] {
+    --bg: #0d1322;
+    --surface: #151d33;
+    --ink: #e9edf9;
+    --muted: #98a3c2;
+    --line: #2a3556;
+    --x: #7ca3ff;
+    --o: #ff9d62;
+    --x-soft: #1d2b57;
+    --o-soft: #3d2a22;
+    color-scheme: dark;
+  }
+
+  * { box-sizing: border-box; }
+  body {
+    background: var(--bg);
+    color: var(--ink);
+    font-family: var(--font-body);
+    font-size: 16px;
+    line-height: 1.4;
+    padding-block: 28px 40px;
+    padding-left: max(16px, env(safe-area-inset-left, 0px));
+    padding-right: max(16px, env(safe-area-inset-right, 0px));
+  }
+  .app { width: 100%; max-width: 440px; margin: 0 auto; display: flex; flex-direction: column; gap: 20px; }
+
+  h1 {
+    font-family: var(--font-display);
+    font-weight: 800;
+    font-size: clamp(2rem, 8vw, 2.6rem);
+    letter-spacing: -0.02em;
+    line-height: 1;
+    margin: 0;
+    text-wrap: balance;
+  }
+  h1 .x { color: var(--x); }
+  h1 .o { color: var(--o); }
+
+  .scores { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 10px; }
+  .tile {
+    background: var(--surface);
+    border: 2px solid var(--line);
+    border-radius: 6px;
+    padding: 10px 12px;
+    min-width: 0;
+    transition: border-color .2s, background-color .2s;
+  }
+  .tile .label { font-size: .75rem; letter-spacing: .06em; text-transform: uppercase; color: var(--muted); font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .tile .num { font-family: var(--font-display); font-weight: 800; font-size: 1.9rem; line-height: 1.1; font-variant-numeric: tabular-nums; }
+  .tile.tx .num { color: var(--x); }
+  .tile.to .num { color: var(--o); }
+  .tile.tx.active { border-color: var(--x); background: var(--x-soft); }
+  .tile.to.active { border-color: var(--o); background: var(--o-soft); }
+
+  .status { min-height: 1.6em; margin: 0; font-weight: 600; font-size: 1.1rem; text-align: center; }
+
+  .board-wrap { position: relative; width: 100%; aspect-ratio: 1; }
+  .board {
+    position: absolute; inset: 0;
+    display: grid; grid-template-columns: repeat(3, 1fr); grid-template-rows: repeat(3, 1fr);
+    gap: 4px;
+    background: var(--line);
+    border: 4px solid var(--line);
+    border-radius: 8px;
+    overflow: hidden;
+  }
+  .cell {
+    appearance: none; border: 0; margin: 0; padding: 0;
+    background: var(--surface);
+    display: grid; place-items: center;
+    cursor: pointer;
+    min-width: 0; min-height: 0;
+    transition: background-color .15s;
+    -webkit-tap-highlight-color: transparent;
+  }
+  .cell:hover:not(:disabled):not(.filled) { background: var(--bg); }
+  .cell:focus-visible { outline: 3px solid var(--x); outline-offset: -3px; }
+  .cell.filled { cursor: default; }
+  .cell.win.px { background: var(--x-soft); }
+  .cell.win.po { background: var(--o-soft); }
+
+  .mark { width: 62%; height: 62%; fill: none; stroke: currentColor; stroke-width: 9; stroke-linecap: round; }
+  .mark.x { color: var(--x); }
+  .mark.o { color: var(--o); }
+  .mark path, .mark circle { stroke-dasharray: 1; stroke-dashoffset: 1; animation: draw .32s ease-out forwards; }
+  .mark path + path { animation-delay: .14s; }
+  @keyframes draw { to { stroke-dashoffset: 0; } }
+
+  .strike { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; }
+  .strike line { stroke-width: 7; stroke-linecap: round; stroke-dasharray: 1; stroke-dashoffset: 1; opacity: .9; }
+  .strike.show line { animation: draw .4s .1s ease-out forwards; }
+  .strike.x line { stroke: var(--x); }
+  .strike.o line { stroke: var(--o); }
+
+  .controls { display: flex; flex-direction: column; gap: 14px; }
+  .row { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; justify-content: space-between; }
+  .row > span { font-size: .8rem; letter-spacing: .06em; text-transform: uppercase; color: var(--muted); font-weight: 600; }
+  .seg { display: inline-flex; border: 2px solid var(--line); border-radius: 6px; overflow: hidden; background: var(--surface); }
+  .seg button {
+    appearance: none; border: 0; background: transparent; color: var(--ink);
+    font: inherit; font-weight: 500; font-size: .95rem;
+    padding: 8px 14px; cursor: pointer;
+  }
+  .seg button + button { border-left: 2px solid var(--line); }
+  .seg button[aria-pressed="true"] { background: var(--ink); color: var(--bg); }
+  .seg button:focus-visible, .btn:focus-visible { outline: 3px solid var(--x); outline-offset: 2px; }
+
+  .actions { display: flex; gap: 10px; }
+  .btn {
+    flex: 1; appearance: none; font: inherit; font-weight: 600; cursor: pointer;
+    padding: 12px 14px; border-radius: 6px; border: 2px solid var(--ink);
+    background: var(--ink); color: var(--bg);
+  }
+  .btn.ghost { background: transparent; color: var(--ink); border-color: var(--line); }
+  .btn:hover { filter: brightness(1.12); }
+  .btn.ghost:hover { border-color: var(--ink); filter: none; }
+
+  .hint { margin: 0; text-align: center; font-size: .85rem; color: var(--muted); }
+
+  @media (prefers-reduced-motion: reduce) {
+    .mark path, .mark circle, .strike.show line { animation-duration: .01s; animation-delay: 0s; }
+  }
+</style>
+
+<main class="app">
+  <h1>Tic <span class="x">Tac</span> <span class="o">Toe</span></h1>
+
+  <div class="scores" aria-label="Scoreboard">
+    <div class="tile tx" id="tileX"><div class="label" id="lblX">You (X)</div><div class="num" id="numX">0</div></div>
+    <div class="tile" id="tileD"><div class="label">Draws</div><div class="num" id="numD">0</div></div>
+    <div class="tile to" id="tileO"><div class="label" id="lblO">Computer (O)</div><div class="num" id="numO">0</div></div>
+  </div>
+
+  <p class="status" id="status" role="status" aria-live="polite"></p>
+
+  <div class="board-wrap">
+    <div class="board" id="board" role="group" aria-label="Game board"></div>
+    <svg class="strike" id="strike" viewBox="0 0 300 300" aria-hidden="true"><line id="strikeLine" x1="0" y1="0" x2="0" y2="0" pathLength="1"/></svg>
+  </div>
+
+  <div class="controls">
+    <div class="row">
+      <span>Opponent</span>
+      <div class="seg" role="group" aria-label="Opponent">
+        <button type="button" id="modeCpu" aria-pressed="true">Computer</button>
+        <button type="button" id="modeTwo" aria-pressed="false">Friend</button>
+      </div>
+    </div>
+    <div class="row" id="levelRow">
+      <span>Difficulty</span>
+      <div class="seg" role="group" aria-label="Difficulty">
+        <button type="button" id="lvEasy" aria-pressed="false">Easy</button>
+        <button type="button" id="lvHard" aria-pressed="true">Unbeatable</button>
+      </div>
+    </div>
+    <div class="actions">
+      <button type="button" class="btn" id="newRound">New round</button>
+      <button type="button" class="btn ghost" id="resetScores">Reset scores</button>
+    </div>
+    <p class="hint">The starting player swaps every round.</p>
+  </div>
+</main>
+
+<script>
+(function () {
+  var LINES = [[0,1,2],[3,4,5],[6,7,8],[0,3,6],[1,4,7],[2,5,8],[0,4,8],[2,4,6]];
+  var state = {
+    board: Array(9).fill(null), turn: 'X', over: false, busy: false,
+    mode: 'cpu', level: 'hard', scores: { X: 0, O: 0, D: 0 }, starter: 'X', timer: null
+  };
+
+  var $ = function (id) { return document.getElementById(id); };
+  var boardEl = $('board'), statusEl = $('status'), strikeEl = $('strike'), strikeLine = $('strikeLine');
+  var cells = [];
+
+  for (var i = 0; i < 9; i++) {
+    var b = document.createElement('button');
+    b.type = 'button';
+    b.className = 'cell';
+    b.dataset.i = i;
+    b.addEventListener('click', onCell);
+    boardEl.appendChild(b);
+    cells.push(b);
+  }
+
+  function cellLabel(i) {
+    var v = state.board[i];
+    return 'Row ' + (Math.floor(i / 3) + 1) + ', column ' + (i % 3 + 1) + ', ' + (v ? v : 'empty');
+  }
+
+  function markSvg(p) {
+    if (p === 'X') {
+      return '<svg class="mark x" viewBox="0 0 100 100" aria-hidden="true"><path d="M26 26 L74 74" pathLength="1"/><path d="M74 26 L26 74" pathLength="1"/></svg>';
+    }
+    return '<svg class="mark o" viewBox="0 0 100 100" aria-hidden="true"><circle cx="50" cy="50" r="26" pathLength="1"/></svg>';
+  }
+
+  function winner(b) {
+    for (var k = 0; k < LINES.length; k++) {
+      var l = LINES[k];
+      if (b[l[0]] && b[l[0]] === b[l[1]] && b[l[0]] === b[l[2]]) return { p: b[l[0]], line: l };
+    }
+    return null;
+  }
+
+  function minimax(b, p, depth) {
+    var w = winner(b);
+    if (w) return w.p === 'O' ? 10 - depth : depth - 10;
+    if (b.every(Boolean)) return 0;
+    var best = p === 'O' ? -Infinity : Infinity;
+    for (var i = 0; i < 9; i++) {
+      if (b[i]) continue;
+      b[i] = p;
+      var s = minimax(b, p === 'O' ? 'X' : 'O', depth + 1);
+      b[i] = null;
+      best = p === 'O' ? Math.max(best, s) : Math.min(best, s);
+    }
+    return best;
+  }
+
+  function empties(b) { var r = []; for (var i = 0; i < 9; i++) if (!b[i]) r.push(i); return r; }
+  function pick(a) { return a[Math.floor(Math.random() * a.length)]; }
+
+  function bestMove(b) {
+    var copy = b.slice(), top = -Infinity, moves = [];
+    empties(copy).forEach(function (i) {
+      copy[i] = 'O';
+      var s = minimax(copy, 'X', 1);
+      copy[i] = null;
+      if (s > top) { top = s; moves = [i]; } else if (s === top) moves.push(i);
+    });
+    return pick(moves);
+  }
+
+  function names() {
+    return state.mode === 'cpu'
+      ? { X: 'You (X)', O: 'Computer (O)' }
+      : { X: 'Player X', O: 'Player O' };
+  }
+
+  function updateUI() {
+    var n = names();
+    $('lblX').textContent = n.X;
+    $('lblO').textContent = n.O;
+    $('numX').textContent = state.scores.X;
+    $('numO').textContent = state.scores.O;
+    $('numD').textContent = state.scores.D;
+    $('tileX').classList.toggle('active', !state.over && state.turn === 'X');
+    $('tileO').classList.toggle('active', !state.over && state.turn === 'O');
+    $('modeCpu').setAttribute('aria-pressed', state.mode === 'cpu');
+    $('modeTwo').setAttribute('aria-pressed', state.mode === 'two');
+    $('lvEasy').setAttribute('aria-pressed', state.level === 'easy');
+    $('lvHard').setAttribute('aria-pressed', state.level === 'hard');
+    $('levelRow').hidden = state.mode !== 'cpu';
+    cells.forEach(function (c, i) {
+      c.setAttribute('aria-label', cellLabel(i));
+      var locked = state.over || state.busy || !!state.board[i];
+      c.classList.toggle('filled', !!state.board[i]);
+      c.setAttribute('aria-disabled', locked ? 'true' : 'false');
+    });
+  }
+
+  function setStatus(t) { statusEl.textContent = t; }
+
+  function turnText() {
+    if (state.mode === 'cpu') return state.turn === 'X' ? 'Your turn' : 'Computer is thinking…';
+    return 'Player ' + state.turn + '’s turn';
+  }
+
+  function startRound() {
+    clearTimeout(state.timer);
+    state.board = Array(9).fill(null);
+    state.over = false;
+    state.busy = false;
+    state.turn = state.starter;
+    cells.forEach(function (c) { c.innerHTML = ''; c.classList.remove('win', 'px', 'po'); });
+    strikeEl.classList.remove('show', 'x', 'o');
+    setStatus(turnText());
+    updateUI();
+    if (state.mode === 'cpu' && state.turn === 'O') computerMove();
+  }
+
+  function newRound() {
+    if (state.over) state.starter = state.starter === 'X' ? 'O' : 'X';
+    startRound();
+  }
+
+  function computerMove() {
+    state.busy = true;
+    updateUI();
+    state.timer = setTimeout(function () {
+      var idx = state.level === 'easy' ? pick(empties(state.board)) : bestMove(state.board);
+      state.busy = false;
+      place(idx);
+    }, 450);
+  }
+
+  function place(i) {
+    if (state.over || state.busy || state.board[i]) return;
+    var p = state.turn;
+    state.board[i] = p;
+    cells[i].innerHTML = markSvg(p);
+    var w = winner(state.board);
+    if (w) return finish(w);
+    if (state.board.every(Boolean)) return finish(null);
+    state.turn = p === 'X' ? 'O' : 'X';
+    setStatus(turnText());
+    updateUI();
+    if (state.mode === 'cpu' && state.turn === 'O') computerMove();
+  }
+
+  function center(i) { return [(i % 3) * 100 + 50, Math.floor(i / 3) * 100 + 50]; }
+
+  function finish(w) {
+    state.over = true;
+    if (w) {
+      state.scores[w.p]++;
+      w.line.forEach(function (i) { cells[i].classList.add('win', w.p === 'X' ? 'px' : 'po'); });
+      var a = center(w.line[0]), z = center(w.line[2]);
+      var dx = z[0] - a[0], dy = z[1] - a[1], len = Math.sqrt(dx * dx + dy * dy), ex = dx / len * 28, ey = dy / len * 28;
+      strikeLine.setAttribute('x1', a[0] - ex); strikeLine.setAttribute('y1', a[1] - ey);
+      strikeLine.setAttribute('x2', z[0] + ex); strikeLine.setAttribute('y2', z[1] + ey);
+      strikeEl.classList.remove('x', 'o', 'show');
+      void strikeEl.getBoundingClientRect();
+      strikeEl.classList.add(w.p === 'X' ? 'x' : 'o', 'show');
+      if (state.mode === 'cpu') setStatus(w.p === 'X' ? 'You win!' : 'Computer wins.');
+      else setStatus('Player ' + w.p + ' wins!');
+    } else {
+      state.scores.D++;
+      setStatus('It’s a draw.');
+    }
+    updateUI();
+  }
+
+  function onCell(e) { place(parseInt(e.currentTarget.dataset.i, 10)); }
+
+  function setMode(m) {
+    if (state.mode === m) return;
+    state.mode = m;
+    state.scores = { X: 0, O: 0, D: 0 };
+    state.starter = 'X';
+    startRound();
+  }
+  function setLevel(l) {
+    if (state.level === l) return;
+    state.level = l;
+    state.scores = { X: 0, O: 0, D: 0 };
+    state.starter = 'X';
+    startRound();
+  }
+
+  $('modeCpu').addEventListener('click', function () { setMode('cpu'); });
+  $('modeTwo').addEventListener('click', function () { setMode('two'); });
+  $('lvEasy').addEventListener('click', function () { setLevel('easy'); });
+  $('lvHard').addEventListener('click', function () { setLevel('hard'); });
+  $('newRound').addEventListener('click', newRound);
+  $('resetScores').addEventListener('click', function () {
+    state.scores = { X: 0, O: 0, D: 0 };
+    state.starter = 'X';
+    startRound();
+  });
+
+  startRound();
+})();
+</script>
+
+</body></html>
